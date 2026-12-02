@@ -18,7 +18,8 @@ xcrun swiftc -swift-version 6 Shared/NotificationAppFilter.swift Tests/Notificat
 xcrun swiftc -swift-version 6 -O Shared/JSONLinesPipeHandler.swift \
     boringNotch/MediaControllers/NowPlayingStreamSupport.swift \
     boringNotch/MediaControllers/MediaAppBundleID.swift \
-    boringNotch/models/PlaybackState.swift Tests/MediaCoreChecks.swift -o "$test_tmp/check"
+    boringNotch/models/PlaybackState.swift \
+    boringNotch/components/Settings/Views/IdleArtworkPhoto.swift Tests/MediaCoreChecks.swift -o "$test_tmp/check"
 "$test_tmp/check"
 case "${1:-}" in
     "") ;;

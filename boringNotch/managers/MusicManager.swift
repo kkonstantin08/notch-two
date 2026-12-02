@@ -82,6 +82,7 @@ final class MusicManager: ObservableObject {
     // Active controller
     private var playbackCommandVersion = UUID()
     private var activeController: (any MediaControllerProtocol)?
+    private var terminatedMediaSource: String?
     private var seekPreviewTimeout: Task<Void, Never>?
     @Published private(set) var seekPreview: PlaybackSeekPreview?
 
@@ -90,6 +91,7 @@ final class MusicManager: ObservableObject {
     @Published var artistName: String = ""
     @Published var albumArt: NSImage = defaultImage
     @Published var isPlaying = false
+    @Published private(set) var hasMediaSession = false
     @Published var album: String = ""
     @Published var isPlayerIdle: Bool = true
     @Published var animations: BoringAnimations = .init()
@@ -357,6 +359,7 @@ final class MusicManager: ObservableObject {
         controllerCancellables.removeAll()
 
         if isReplacingController {
+            terminatedMediaSource = nil
             resetPublishedPlaybackState()
         }
         activeController = controller
@@ -375,6 +378,12 @@ final class MusicManager: ObservableObject {
                 }
                 self.updateFromPlaybackState(state)
             }
+            .store(in: &controllerCancellables)
+
+        NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didTerminateApplicationNotification)
+            .compactMap { ($0.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier }
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] bundleID in self?.mediaSourceTerminated(bundleID) }
             .store(in: &controllerCancellables)
 
         if let runtimeController = controller as? any NowPlayingRuntimeControlling {
@@ -396,6 +405,7 @@ final class MusicManager: ObservableObject {
     }
 
     private func resetPublishedPlaybackState() {
+        playbackCommandVersion = UUID()
         clearSeekPreview()
         debounceIdleTask?.cancel()
         debounceIdleTask = nil
@@ -409,6 +419,7 @@ final class MusicManager: ObservableObject {
         album = ""
         albumArt = defaultImage
         isPlaying = false
+        hasMediaSession = false
         isPlayerIdle = true
         avgColor = .white
         bundleIdentifier = nil
@@ -420,7 +431,9 @@ final class MusicManager: ObservableObject {
         isShuffled = false
         repeatMode = .off
         volume = 0.5
+        volumeControlSupported = false
         usingAppIconForArtwork = false
+        canFavoriteTrack = false
         isFavoriteTrack = false
 
         artworkData = nil
@@ -474,8 +487,29 @@ final class MusicManager: ObservableObject {
     }
 
     // MARK: - Update Methods
+    private func mediaSourceTerminated(_ bundleID: String) {
+        let source = normalizeBundleIdentifier(bundleID)
+        guard bundleIdentifier.map(normalizeBundleIdentifier) == source,
+              NSRunningApplication.runningApplications(withBundleIdentifier: source).allSatisfy(\.isTerminated)
+        else { return }
+        terminatedMediaSource = source
+        resetPublishedPlaybackState()
+    }
+
     private func updateFromPlaybackState(_ state: PlaybackState) {
         guard state.lastUpdated != .distantPast else { return }
+        guard state.hasMediaSession else {
+            if hasMediaSession { resetPublishedPlaybackState() }
+            return
+        }
+
+        let source = state.activeMediaSourceBundleIdentifier
+        if let terminatedMediaSource, source.map(normalizeBundleIdentifier) == terminatedMediaSource {
+            guard NSRunningApplication.runningApplications(withBundleIdentifier: terminatedMediaSource)
+                .contains(where: { !$0.isTerminated }) else { return }
+            self.terminatedMediaSource = nil
+        }
+        if !hasMediaSession { hasMediaSession = true }
 
         if effectiveMediaController == .nowPlaying,
            MediaControllerType(nowPlayingBundleIdentifier: state.bundleIdentifier) != nil,
@@ -498,7 +532,7 @@ final class MusicManager: ObservableObject {
             }
         }
 
-        let bundleChanged = state.bundleIdentifier != bundleIdentifier
+        let bundleChanged = source != bundleIdentifier
         let trackChanged = state.title != songTitle || state.artist != artistName || state.album != album || bundleChanged
         let artworkChanged = state.artwork != artworkData
         if artworkChanged {
@@ -553,8 +587,8 @@ final class MusicManager: ObservableObject {
             self.isShuffled = state.isShuffled
         }
 
-        if state.bundleIdentifier != self.bundleIdentifier {
-            self.bundleIdentifier = state.bundleIdentifier
+        if bundleChanged {
+            self.bundleIdentifier = source
             // Update volume control support from active controller
             self.volumeControlSupported = activeController?.supportsVolumeControl ?? false
         }

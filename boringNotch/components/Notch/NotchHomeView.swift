@@ -39,6 +39,12 @@ struct AlbumArtView: View {
     @ObservedObject var vm: BoringViewModel
     let albumArtNamespace: Namespace.ID
     @Default(.showMediaSourceAppIcon) private var showMediaSourceAppIcon
+    @Default(.customFeatures) private var customFeatures
+    @Default(.idleArtwork) private var idleArtwork
+
+    private var showsCustomArtwork: Bool {
+        !musicManager.hasMediaSession && customFeatures.contains(CustomFeature.idleArtwork.rawValue)
+    }
 
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
@@ -64,18 +70,24 @@ struct AlbumArtView: View {
 
     private var albumArtButton: some View {
         ZStack {
-            Button {
-                musicManager.openMusicApp()
-            } label: {
-                ZStack(alignment: .bottomTrailing) {
+            Group {
+                if musicManager.bundleIdentifier != nil {
+                    Button {
+                        musicManager.openMusicApp()
+                    } label: {
+                        ZStack(alignment: .bottomTrailing) {
+                            albumArtImage
+                            appIconOverlay
+                        }
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                } else {
                     albumArtImage
-                    appIconOverlay
                 }
             }
-            .buttonStyle(PlainButtonStyle())
-            .scaleEffect(musicManager.isPlaying ? 1 : 0.85)
+            .scaleEffect(musicManager.isPlaying || showsCustomArtwork ? 1 : 0.85)
 
-            albumArtDarkOverlay
+            if !showsCustomArtwork { albumArtDarkOverlay }
         }
     }
 
@@ -88,20 +100,24 @@ struct AlbumArtView: View {
     }
 
     private var albumArtImage: some View {
-        Image(nsImage: musicManager.albumArt)
-            .interpolation(.high)
-            .resizable().scaledToFit()
-            .clipShape(
-                RoundedRectangle(
-                    cornerRadius: MusicPlayerImageSizes.cornerRadiusInset.opened)
-            )
-            .matchedGeometryEffect(id: "albumArt", in: albumArtNamespace)
+        Group {
+            if showsCustomArtwork {
+                IdleArtworkView(settings: idleArtwork, side: 120)
+            } else {
+                Image(nsImage: musicManager.albumArt)
+                    .interpolation(.high)
+                    .resizable().scaledToFit()
+                    .clipShape(RoundedRectangle(cornerRadius: MusicPlayerImageSizes.cornerRadiusInset.opened))
+            }
+        }
+        .matchedGeometryEffect(id: "albumArt", in: albumArtNamespace)
     }
 
     @ViewBuilder
     private var appIconOverlay: some View {
-        if showMediaSourceAppIcon && vm.notchState == .open && !musicManager.usingAppIconForArtwork {
-            appIcon(for: musicManager.bundleIdentifier ?? MediaAppBundleID.appleMusic)
+        if showMediaSourceAppIcon, vm.notchState == .open, !musicManager.usingAppIconForArtwork,
+           let source = musicManager.bundleIdentifier {
+            appIcon(for: source)
                 .resizable().scaledToFit()
                 .frame(width: 30, height: 30)
                 .offset(x: 10, y: 10)

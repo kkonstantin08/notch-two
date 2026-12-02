@@ -132,6 +132,16 @@ final class AppleMusicController: MediaControllerProtocol {
 
     func updatePlaybackInfo() async {
         guard let descriptor = try? await fetchPlaybackInfoAsync() else { return }
+        guard isActive() else { return }
+        guard descriptor.descriptorType == typeAEList else { return }
+        if descriptor.numberOfItems == 0 {
+            fallbackArtworkTask?.cancel()
+            fallbackArtworkTask = nil
+            fallbackArtworkKey = nil
+            fallbackArtwork = nil
+            playbackState = PlaybackState(bundleIdentifier: MediaAppBundleID.appleMusic, lastUpdated: Date())
+            return
+        }
         guard descriptor.numberOfItems >= 11 else { return }
         var updatedState = self.playbackState
 
@@ -256,36 +266,39 @@ final class AppleMusicController: MediaControllerProtocol {
     private func fetchPlaybackInfoAsync() async throws -> NSAppleEventDescriptor? {
         let script = """
         tell application "Music"
-            set isRunning to true
             try
-                set playerState to player state is playing
+                if current track is missing value then return {}
                 set currentTrackName to name of current track
-                set currentTrackArtist to artist of current track
-                set currentTrackAlbum to album of current track
-                set trackPosition to player position
-                set trackDuration to duration of current track
-                set shuffleState to shuffle enabled
-                set repeatState to song repeat
-                if repeatState is off then
-                    set repeatValue to 1
-                else if repeatState is one then
-                    set repeatValue to 2
-                else if repeatState is all then
-                    set repeatValue to 3
-                end if
-
-                try
-                    set artData to data of artwork 1 of current track
-                on error
-                    set artData to ""
-                end try
-
-                set currentVolume to sound volume
-                set favoriteState to favorited of current track
-                return {playerState, currentTrackName, currentTrackArtist, currentTrackAlbum, trackPosition, trackDuration, shuffleState, repeatValue, currentVolume, artData, favoriteState}
-            on error
-                return {false, "Not Playing", "Unknown", "Unknown", 0, 0, false, 0, 50, "", false}
+            on error number -1728
+                return {}
             end try
+            set playerState to player state is playing
+            set currentTrackArtist to artist of current track
+            set currentTrackAlbum to album of current track
+            set trackPosition to player position
+            set trackDuration to duration of current track
+            set shuffleState to shuffle enabled
+            set repeatState to song repeat
+            if repeatState is off then
+                set repeatValue to 1
+            else if repeatState is one then
+                set repeatValue to 2
+            else if repeatState is all then
+                set repeatValue to 3
+            end if
+
+            try
+                set artData to data of artwork 1 of current track
+            on error
+                set artData to ""
+            end try
+
+            set currentVolume to sound volume
+            set favoriteState to false
+            try
+                set favoriteState to favorited of current track
+            end try
+            return {playerState, currentTrackName, currentTrackArtist, currentTrackAlbum, trackPosition, trackDuration, shuffleState, repeatValue, currentVolume, artData, favoriteState}
         end tell
         """
 

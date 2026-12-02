@@ -44,6 +44,15 @@ struct PlaybackState {
     var volume: Double = 0.5
     var isFavorite: Bool = false
 
+    var hasMediaSession: Bool {
+        isPlaying || !title.isEmpty || !artist.isEmpty || !album.isEmpty || duration > 0 || currentTime > 0
+    }
+
+    var activeMediaSourceBundleIdentifier: String? {
+        guard hasMediaSession, !bundleIdentifier.isEmpty else { return nil }
+        return bundleIdentifier
+    }
+
     var supportsNowPlayingFavorite: Bool {
         bundleIdentifier == MediaAppBundleID.appleMusic
     }

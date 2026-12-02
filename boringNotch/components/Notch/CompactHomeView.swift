@@ -40,6 +40,8 @@ struct CompactHomeView: View {
     @Default(.playerColorTinting) private var playerColorTinting
     @Default(.showRemainingTime) private var showRemainingTime
     @Default(.showMediaSourceAppIcon) private var showMediaSourceAppIcon
+    @Default(.customFeatures) private var customFeatures
+    @Default(.idleArtwork) private var idleArtwork
 
     private let albumArtWidth: CGFloat = 45
     private let headerSpacing: CGFloat = 10
@@ -48,10 +50,6 @@ struct CompactHomeView: View {
     private let vizBlockWidth: CGFloat = 42
     private let vizBarWidth: CGFloat = 24
 
-    // No idle branch, deliberately. The standard layout has none either —
-    // it renders whatever MusicManager last cached, so a paused or stopped
-    // track keeps its art, title and scrub position. A "Nothing Playing"
-    // placeholder here made compact mode lose state the full layout keeps.
     var body: some View {
         VStack(spacing: 0) {
             header
@@ -192,16 +190,20 @@ struct CompactHomeView: View {
 
     private var compactAlbumArt: some View {
         ZStack(alignment: .bottomTrailing) {
-            Image(nsImage: musicManager.albumArt)
-                .resizable().scaledToFill()
-                .frame(width: albumArtWidth, height: albumArtWidth)
-                .clipShape(RoundedRectangle(cornerRadius: 10))
+            if !musicManager.hasMediaSession && customFeatures.contains(CustomFeature.idleArtwork.rawValue) {
+                IdleArtworkView(settings: idleArtwork, side: albumArtWidth)
+            } else {
+                Image(nsImage: musicManager.albumArt)
+                    .resizable().scaledToFill()
+                    .frame(width: albumArtWidth, height: albumArtWidth)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+            }
 
             // Badge scaled to this art. AlbumArtView's is a fixed 30pt with
             // a +10/+10 offset, sized for the 120pt art in the full layout —
             // on 50pt art it spills outside the corner.
-            if showMediaSourceAppIcon && !musicManager.usingAppIconForArtwork {
-                appIcon(for: musicManager.bundleIdentifier ?? MediaAppBundleID.appleMusic)
+            if showMediaSourceAppIcon, !musicManager.usingAppIconForArtwork, let source = musicManager.bundleIdentifier {
+                appIcon(for: source)
                     .resizable().scaledToFit()
                     .frame(width: 18, height: 18)
                     .offset(x: 5, y: 5)

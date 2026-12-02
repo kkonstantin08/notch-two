@@ -47,6 +47,8 @@ struct CustomFeaturesSettingsView: View {
                 feature(.outputName, "Show output device name in volume controls")
                 feature(.accessoryBattery, "Headphone and case battery")
                 if enabled(.accessoryBattery) { CustomAccessoryLevels() }
+                feature(.idleArtwork, "Custom artwork when no media source is available")
+                if enabled(.idleArtwork) { IdleArtworkSettingsView() }
             }
 
             Section("Wellness") {
@@ -104,7 +106,12 @@ struct CustomFeaturesSettingsView: View {
 
     private func feature(_ feature: CustomFeature, _ label: LocalizedStringKey) -> some View {
         Toggle(label, isOn: Binding(get: { enabled(feature) }, set: { on in
-            if on { features.insert(feature.rawValue) } else { features.remove(feature.rawValue) }
+            if on {
+                features.insert(feature.rawValue)
+            } else {
+                features.remove(feature.rawValue)
+                if feature == .idleArtwork { IdleArtworkView.clearPhotoCache() }
+            }
         }))
     }
 }

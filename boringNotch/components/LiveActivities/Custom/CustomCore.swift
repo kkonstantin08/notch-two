@@ -2,6 +2,7 @@ import Foundation
 
 enum CustomFeature: String, CaseIterable, Hashable {
     case wellness, eventAlerts, eventCountdown, bluetooth, outputName, calendar, accessoryBattery, pomodoro, capsLock, wifi
+    case idleArtwork
 }
 
 struct SourceLifecycle {

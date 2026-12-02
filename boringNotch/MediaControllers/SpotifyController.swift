@@ -95,6 +95,15 @@ final class SpotifyController: MediaControllerProtocol {
 
     func updatePlaybackInfo() async {
         guard let descriptor = try? await fetchPlaybackInfoAsync() else { return }
+        guard isActive() else { return }
+        guard descriptor.descriptorType == typeAEList else { return }
+        if descriptor.numberOfItems == 0 {
+            artworkFetchTask?.cancel()
+            artworkFetchTask = nil
+            lastArtworkURL = nil
+            playbackState = PlaybackState(bundleIdentifier: MediaAppBundleID.spotify, lastUpdated: Date())
+            return
+        }
         guard descriptor.numberOfItems >= 10 else { return }
 
         let isPlaying = descriptor.atIndex(1)?.booleanValue ?? false
@@ -128,7 +137,7 @@ final class SpotifyController: MediaControllerProtocol {
             state.artwork = existingArtwork
         }
 
-    playbackState = state
+        playbackState = state
 
         if !artworkURL.isEmpty, let url = URL(string: artworkURL) {
             guard artworkURL != lastArtworkURL || state.artwork == nil else { return }
@@ -141,8 +150,9 @@ final class SpotifyController: MediaControllerProtocol {
                     let data = try await ImageService.shared.fetchImageData(from: url)
 
                     await MainActor.run { [weak self] in
-                        guard let self = self else { return }
-                        var updatedState = currentState
+                        guard let self, !Task.isCancelled,
+                              self.playbackState.isSameTrack(as: currentState) else { return }
+                        var updatedState = self.playbackState
                         updatedState.artwork = data
                         self.playbackState = updatedState
                         self.lastArtworkURL = artworkURL
@@ -150,7 +160,7 @@ final class SpotifyController: MediaControllerProtocol {
                     }
                 } catch {
                     await MainActor.run { [weak self] in
-                        self?.artworkFetchTask = nil
+                        if !Task.isCancelled { self?.artworkFetchTask = nil }
                     }
                 }
             }
@@ -172,22 +182,25 @@ final class SpotifyController: MediaControllerProtocol {
     private func fetchPlaybackInfoAsync() async throws -> NSAppleEventDescriptor? {
         let script = """
         tell application "Spotify"
-            set isRunning to true
             try
-                set playerState to player state is playing
+                if current track is missing value then return {}
                 set currentTrackName to name of current track
-                set currentTrackArtist to artist of current track
-                set currentTrackAlbum to album of current track
-                set trackPosition to player position
-                set trackDuration to duration of current track
-                set shuffleState to shuffling
-                set repeatState to repeating
-                set currentVolume to sound volume
-                set artworkURL to artwork url of current track
-                return {playerState, currentTrackName, currentTrackArtist, currentTrackAlbum, trackPosition, trackDuration, shuffleState, repeatState, currentVolume, artworkURL}
-            on error
-                return {false, "Unknown", "Unknown", "Unknown", 0, 0, false, false, 50, ""}
+            on error number -1728
+                return {}
             end try
+            set playerState to player state is playing
+            set currentTrackArtist to artist of current track
+            set currentTrackAlbum to album of current track
+            set trackPosition to player position
+            set trackDuration to duration of current track
+            set shuffleState to shuffling
+            set repeatState to repeating
+            set currentVolume to sound volume
+            set artworkURL to ""
+            try
+                set artworkURL to artwork url of current track
+            end try
+            return {playerState, currentTrackName, currentTrackArtist, currentTrackAlbum, trackPosition, trackDuration, shuffleState, repeatState, currentVolume, artworkURL}
         end tell
         """
 

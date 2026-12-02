@@ -151,6 +151,17 @@ struct MediaCoreChecks {
         differentTrack.title = "Another track"
         require(confirmation.observe(differentTrack) == false, "pause ownership crossed a track change")
         let decoder = JSONDecoder()
+        let emptySession = try decoder.decode(NowPlayingUpdate.self, from: Data(#"{"type":"data","diff":false,"payload":{}}"#.utf8))
+        let pauseUpdate = try decoder.decode(NowPlayingUpdate.self, from: Data(#"{"diff":true,"payload":{"playing":false}}"#.utf8))
+        let streamPaused = pauseUpdate.applying(to: playingTrack)
+        require(streamPaused.activeMediaSourceBundleIdentifier == "fixture.player" && !streamPaused.isPlaying,
+                "pausing the stream must retain its source")
+        require(emptySession.applying(to: streamPaused).activeMediaSourceBundleIdentifier == nil,
+                "a full empty stream snapshot must remove the paused source")
+        require(PlaybackState(bundleIdentifier: MediaAppBundleID.appleMusic).activeMediaSourceBundleIdentifier == nil,
+                "a configured app without a track is not an active source")
+        require(PlaybackState(bundleIdentifier: "", isPlaying: true).activeMediaSourceBundleIdentifier == nil,
+                "an unidentified source must not produce an application badge")
         let yandex = try decoder.decode(NowPlayingUpdate.self, from: Data(#"{"diff":true,"payload":{"bundleIdentifier":"ru.yandex.desktop.music","title":"Track","artist":"Artist","artworkData":" YWJj\n ","supportsIsLiked":true,"isLiked":true}}"#.utf8))
         var apple = PlaybackState(bundleIdentifier: MediaAppBundleID.appleMusic)
         apple.album = "Previous album"
@@ -184,6 +195,36 @@ struct MediaCoreChecks {
         let thumbnail = MediaArtwork.thumbnail(for: png as Data)
         require(thumbnail?.width == 512 && thumbnail?.height == 256, "artwork should be decoded with bounded dimensions")
 
-        print("PASS: framing, 20 stream lifecycles, retry budget, Yandex metadata and favorite capability")
+        let crop = IdleArtworkCrop(scale: 1.5, x: 1, y: -1, corner: 0.3)
+        let imageRect = crop.imageRect(for: CGSize(width: 1024, height: 512), side: 200)
+        require(imageRect == CGRect(x: 0, y: -100, width: 600, height: 300),
+                "panning and zoom must keep a square crop covered at either edge")
+        let dragged = IdleArtworkCrop().panned(by: CGSize(width: 200, height: -160),
+                                              imageSize: CGSize(width: 1024, height: 512), side: 200)
+        require(dragged.x == 1 && dragged.y == 0,
+                "dragging should clamp horizontal movement and keep the exact-fit axis fixed")
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("idle-cover-\(UUID())")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let source = directory.appendingPathComponent("source.png")
+        try (png as Data).write(to: source)
+        let store = IdleArtworkPhotoStore(directory: directory.appendingPathComponent("originals"))
+        let link = directory.appendingPathComponent("linked.png")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: source)
+        let saved = try store.importOriginal(from: link)
+        try FileManager.default.removeItem(at: source)
+        let retained = try Data(contentsOf: store.originalURL(saved))
+        require(retained == png as Data && store.preview(saved)?.width == 1024,
+                "the original must survive after the chosen file is gone and still open for editing")
+        try Data("invalid image".utf8).write(to: source)
+        do {
+            _ = try store.importOriginal(from: source)
+            require(false, "an invalid import must be rejected")
+        } catch {
+            let remaining = try FileManager.default.contentsOfDirectory(atPath: store.directory.path)
+            require(remaining == [saved.uuidString], "an invalid import must preserve the previous original only")
+        }
+
+        print("PASS: framing, 20 stream lifecycles, retry budget, Yandex metadata, source presence, and saved artwork")
     }
 }
