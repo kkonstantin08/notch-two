@@ -10,7 +10,7 @@
 
 Notch Two puts music, your calendar, and a drag-and-drop file shelf in the MacBook notch. Hover over the notch to open the panel.
 
-**[Download for Apple Silicon](https://github.com/kkonstantin08/notch-two/releases/download/v0.1.0-preview.4/Notch-Two-2.8-beta.0-build.275-arm64.zip)** · [Release notes and SHA-256](https://github.com/kkonstantin08/notch-two/releases/tag/v0.1.0-preview.4)
+**[Download for Apple Silicon](https://github.com/kkonstantin08/notch-two/releases/download/v0.1.0-preview.5/Notch-Two-2.8-beta.0-build.276-arm64.zip)** · [Release notes and SHA-256](https://github.com/kkonstantin08/notch-two/releases/tag/v0.1.0-preview.5)
 
 ## What you can do
 
@@ -23,7 +23,7 @@ Choose English, Russian, German, Spanish, French, or the macOS default in **Sett
 
 ## Get the preview
 
-The current preview is **v0.1.0-preview.4** (app version `2.8-beta.0`, build `275`). It requires an Apple Silicon Mac running macOS 15.6 or later.
+The current preview is **v0.1.0-preview.5** (app version `2.8-beta.0`, build `276`). It requires an Apple Silicon Mac running macOS 15.6 or later.
 
 1. Download and expand the ZIP above.
 2. Move **Notch Two.app** to **Applications**, then open it.
@@ -32,6 +32,10 @@ The current preview is **v0.1.0-preview.4** (app version `2.8-beta.0`, build `27
    ```sh
    xattr -dr com.apple.quarantine "/Applications/Notch Two.app"
    ```
+
+## Artwork when no media source is available
+
+In **Settings → Custom Features → Audio**, enable **Custom artwork when no media source is available**. Choose a preset, set an emoji and background color, or import a photo. Drag, zoom, and round the photo crop. Notch Two keeps the original locally so you can edit the crop later. Paused playback keeps its artwork and source icon. The palette uses Liquid Glass on macOS 26 and later.
 
 ## Build from source
 

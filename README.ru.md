@@ -10,7 +10,7 @@
 
 Notch Two добавляет плеер, календарь и полку для файлов в вырез экрана MacBook. Наведите курсор на вырез, чтобы открыть панель.
 
-**[Скачать для Apple Silicon](https://github.com/kkonstantin08/notch-two/releases/download/v0.1.0-preview.4/Notch-Two-2.8-beta.0-build.275-arm64.zip)** · [Описание релиза и SHA-256](https://github.com/kkonstantin08/notch-two/releases/tag/v0.1.0-preview.4)
+**[Скачать для Apple Silicon](https://github.com/kkonstantin08/notch-two/releases/download/v0.1.0-preview.5/Notch-Two-2.8-beta.0-build.276-arm64.zip)** · [Описание релиза и SHA-256](https://github.com/kkonstantin08/notch-two/releases/tag/v0.1.0-preview.5)
 
 ## Возможности
 
@@ -23,7 +23,7 @@ Notch Two добавляет плеер, календарь и полку для
 
 ## Установка превью
 
-Текущая версия — **v0.1.0-preview.4** (версия приложения `2.8-beta.0`, сборка `275`). Нужен Mac с Apple Silicon и macOS 15.6 или новее.
+Текущая версия — **v0.1.0-preview.5** (версия приложения `2.8-beta.0`, сборка `276`). Нужен Mac с Apple Silicon и macOS 15.6 или новее.
 
 1. Скачайте и распакуйте ZIP по ссылке выше.
 2. Перенесите **Notch Two.app** в папку **Программы** и откройте приложение.
@@ -32,6 +32,10 @@ Notch Two добавляет плеер, календарь и полку для
    ```sh
    xattr -dr com.apple.quarantine "/Applications/Notch Two.app"
    ```
+
+## Заглушка обложки
+
+Откройте **Custom Features → Audio** и включите **Custom artwork when no media source is available** (в русском интерфейсе **«Своя заглушка без источника звука»**). Выберите пресет, задайте эмодзи и цвет фона или откройте фото. В редакторе фото можно сдвигать, масштабировать и скруглять кадр. Приложение хранит оригинал локально для повторного кадрирования. На паузе плеер сохраняет обложку и иконку источника. Палитра Liquid Glass доступна на macOS 26 и новее.
 
 ## Сборка из исходников
 

@@ -1,5 +1,11 @@
 # Notch Two changelog
 
+## v0.1.0-preview.5
+
+- Hide the music app badge when its media session ends. Retain the artwork and badge when playback is paused.
+- Add optional idle artwork in **Settings → Custom Features → Audio**, with emoji presets, custom colors, and photo cropping with adjustable corners.
+- Retain the original photo locally for later edits. Use Liquid Glass for the color palette on macOS 26 and later.
+
 ## v0.1.0-preview.4
 
 - Complete English and Russian translations across Notch Two settings and notch controls.
