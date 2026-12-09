@@ -8,6 +8,7 @@
 import AppKit
 import Combine
 import Foundation
+import OSLog
 
 @MainActor
 final class NowPlayingController: NowPlayingRuntimeControlling {
@@ -55,8 +56,6 @@ final class NowPlayingController: NowPlayingRuntimeControlling {
 
     // MARK: - Media Remote Functions
     private let mediaRemoteBundle: CFBundle
-    private let MRMediaRemoteSendCommandFunction: @convention(c) (Int, AnyObject?) -> Void
-    private let MRMediaRemoteSetElapsedTimeFunction: @convention(c) (Double) -> Void
     private let MRMediaRemoteSetShuffleModeFunction: @convention(c) (Int) -> Void
     private let MRMediaRemoteSetRepeatModeFunction: @convention(c) (Int) -> Void
     private let adapterScriptURL: URL
@@ -66,6 +65,7 @@ final class NowPlayingController: NowPlayingRuntimeControlling {
     private let runtimeFailureContinuation: AsyncStream<Void>.Continuation
 
     private var streamSession: NowPlayingStreamSession?
+    private var adapterCommandTask: Task<Void, Never>?
     // MARK: - Initialization
     init() throws {
         let resources = try NowPlayingResources.load()
@@ -74,10 +74,6 @@ final class NowPlayingController: NowPlayingRuntimeControlling {
             let bundle = CFBundleCreate(
                 kCFAllocatorDefault,
                 NSURL(fileURLWithPath: "/System/Library/PrivateFrameworks/MediaRemote.framework")),
-            let MRMediaRemoteSendCommandPointer = CFBundleGetFunctionPointerForName(
-                bundle, "MRMediaRemoteSendCommand" as CFString),
-            let MRMediaRemoteSetElapsedTimePointer = CFBundleGetFunctionPointerForName(
-                bundle, "MRMediaRemoteSetElapsedTime" as CFString),
             let MRMediaRemoteSetShuffleModePointer = CFBundleGetFunctionPointerForName(
                 bundle, "MRMediaRemoteSetShuffleMode" as CFString),
             let MRMediaRemoteSetRepeatModePointer = CFBundleGetFunctionPointerForName(
@@ -87,10 +83,6 @@ final class NowPlayingController: NowPlayingRuntimeControlling {
         }
 
         mediaRemoteBundle = bundle
-        MRMediaRemoteSendCommandFunction = unsafeBitCast(
-            MRMediaRemoteSendCommandPointer, to: (@convention(c) (Int, AnyObject?) -> Void).self)
-        MRMediaRemoteSetElapsedTimeFunction = unsafeBitCast(
-            MRMediaRemoteSetElapsedTimePointer, to: (@convention(c) (Double) -> Void).self)
         MRMediaRemoteSetShuffleModeFunction = unsafeBitCast(
             MRMediaRemoteSetShuffleModePointer, to: (@convention(c) (Int) -> Void).self)
         MRMediaRemoteSetRepeatModeFunction = unsafeBitCast(
@@ -105,6 +97,7 @@ final class NowPlayingController: NowPlayingRuntimeControlling {
     }
 
     deinit {
+        adapterCommandTask?.cancel()
         if let streamSession {
             Task { @MainActor in
                 streamSession.stop()
@@ -115,27 +108,55 @@ final class NowPlayingController: NowPlayingRuntimeControlling {
 
     // MARK: - Protocol Implementation
     func play() async {
-        MRMediaRemoteSendCommandFunction(0, nil)
+        await sendAdapterCommand("send", "0")
     }
 
     func pause() async {
-        MRMediaRemoteSendCommandFunction(1, nil)
+        await sendAdapterCommand("send", "1")
     }
 
     func togglePlay() async {
-        MRMediaRemoteSendCommandFunction(2, nil)
+        await sendAdapterCommand("send", "2")
     }
 
     func nextTrack() async {
-        MRMediaRemoteSendCommandFunction(4, nil)
+        await sendAdapterCommand("send", "4")
     }
 
     func previousTrack() async {
-        MRMediaRemoteSendCommandFunction(5, nil)
+        await sendAdapterCommand("send", "5")
     }
 
     func seek(to time: Double) async {
-        MRMediaRemoteSetElapsedTimeFunction(time)
+        guard time >= 0, let microseconds = Int64(exactly: (time * 1_000_000).rounded()) else { return }
+        await sendAdapterCommand("seek", String(microseconds))
+    }
+
+    private func sendAdapterCommand(_ arguments: String...) async {
+        let command = Task { [weak self, previous = adapterCommandTask] in
+            await previous?.value
+            guard let self, !Task.isCancelled else { return }
+
+            // Direct MediaRemote calls can report success without reaching Chrome.
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/perl")
+            process.arguments = [adapterScriptURL.path, adapterFrameworkPath] + arguments
+            do {
+                if try await !TimedProcessRunner.exitsSuccessfully(process, timeout: .seconds(2)) {
+                    Log.music.error("Now Playing adapter command failed")
+                }
+            } catch is CancellationError {
+                return
+            } catch {
+                Log.music.error("Could not run Now Playing adapter command: \(error.localizedDescription)")
+            }
+        }
+        adapterCommandTask = command
+        await withTaskCancellationHandler {
+            await command.value
+        } onCancel: {
+            command.cancel()
+        }
     }
 
     func isActive() -> Bool {
