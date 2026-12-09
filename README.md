@@ -10,7 +10,7 @@
 
 Notch Two puts music, your calendar, and a drag-and-drop file shelf in the MacBook notch. Hover over the notch to open the panel.
 
-**[Download for Apple Silicon](https://github.com/kkonstantin08/notch-two/releases/download/v0.1.0-preview.5/Notch-Two-2.8-beta.0-build.276-arm64.zip)** · [Release notes and SHA-256](https://github.com/kkonstantin08/notch-two/releases/tag/v0.1.0-preview.5)
+**[Download for Apple Silicon](https://github.com/kkonstantin08/notch-two/releases/download/v0.1.0-preview.6/Notch-Two-2.8-beta.0-build.277-arm64.zip)** · [Release notes and SHA-256](https://github.com/kkonstantin08/notch-two/releases/tag/v0.1.0-preview.6)
 
 ## What you can do
 
@@ -23,7 +23,7 @@ Choose English, Russian, German, Spanish, French, or the macOS default in **Sett
 
 ## Get the preview
 
-The current preview is **v0.1.0-preview.5** (app version `2.8-beta.0`, build `276`). It requires an Apple Silicon Mac running macOS 15.6 or later.
+The current preview is **v0.1.0-preview.6** (app version `2.8-beta.0`, build `277`). It requires an Apple Silicon Mac running macOS 15.6 or later.
 
 1. Download and expand the ZIP above.
 2. Move **Notch Two.app** to **Applications**, then open it.

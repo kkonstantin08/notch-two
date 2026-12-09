@@ -1,5 +1,11 @@
 # Notch Two changelog
 
+## v0.1.0-preview.6
+
+- Reduce CPU usage from music progress, lyrics, and scrolling track titles.
+- Show the current playback position when reopening the notch while music is paused.
+- Route Chrome playback and seek commands through the media adapter.
+
 ## v0.1.0-preview.5
 
 - Hide the music app badge when its media session ends. Retain the artwork and badge when playback is paused.
