@@ -128,6 +128,7 @@ struct AlbumArtView: View {
 }
 
 struct MusicControlsView: View {
+    @ObservedObject private var lyrics = LyricsService.shared
     @ObservedObject var musicManager = MusicManager.shared
     @EnvironmentObject var vm: BoringViewModel
     let horizontalMediaGestureFeedback: CGFloat
@@ -170,21 +171,24 @@ struct MusicControlsView: View {
             )
             .fontWeight(.medium)
             if Defaults[.enableLyrics] {
-                TimelineView(.animation(minimumInterval: 0.25, paused: !musicManager.isPlaying)) { timeline in
+                MusicPlaybackTimeline(
+                    isAdvancing: musicManager.isPlaying && musicManager.playbackRate > 0 && !lyrics.syncedLyrics.isEmpty,
+                    interval: .milliseconds(250)
+                ) { date in
                     let currentElapsed: Double = {
                         guard musicManager.isPlaying else { return musicManager.elapsedTime }
-                        let delta = timeline.date.timeIntervalSince(musicManager.timestampDate)
+                        let delta = date.timeIntervalSince(musicManager.timestampDate)
                         let progressed = musicManager.elapsedTime + (delta * musicManager.playbackRate)
                         return min(max(progressed, 0), musicManager.songDuration)
                     }()
                     let lyricDisplay: (line: String, displayDuration: Double?, animationID: Double?) = {
-                        if LyricsService.shared.isFetchingLyrics { return ("Loading lyrics…", nil, nil) }
-                        if !LyricsService.shared.syncedLyrics.isEmpty {
-                            let context = LyricsService.shared.lyricLineContext(at: currentElapsed)
+                        if lyrics.isFetchingLyrics { return ("Loading lyrics…", nil, nil) }
+                        if !lyrics.syncedLyrics.isEmpty {
+                            let context = lyrics.lyricLineContext(at: currentElapsed)
                             let displayDuration = context.endTime.map { max($0 - currentElapsed, 0) }
                             return (context.text, displayDuration, context.startTime)
                         }
-                        let trimmed = musicManager.currentLyrics.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let trimmed = lyrics.currentLyrics.trimmingCharacters(in: .whitespacesAndNewlines)
                         let line = trimmed.isEmpty ? "No lyrics found" : trimmed.replacingOccurrences(of: "\n", with: " ")
                         return (line, nil, nil)
                     }()
@@ -200,7 +204,7 @@ struct MusicControlsView: View {
                         line,
                         font: lyricFont,
                         nsFont: .subheadline,
-                        color: musicManager.isFetchingLyrics ? .gray.opacity(0.7) : .gray,
+                        color: lyrics.isFetchingLyrics ? .gray.opacity(0.7) : .gray,
                         displayDuration: lyricDisplay.displayDuration,
                         animationID: lyricDisplay.animationID,
                         frameWidth: width
@@ -365,16 +369,23 @@ struct MusicControlSlotButton: View {
 
 struct MusicPlaybackTimeline<Content: View>: View {
     let isAdvancing: Bool
+    var interval: Duration = .milliseconds(200)
     @ViewBuilder let content: (Date) -> Content
+    @State private var date = Date.now
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: musicPlaybackTickInterval, paused: !isAdvancing)) { context in
-            content(context.date)
-        }
+        content(date)
+            .task(id: isAdvancing) {
+                guard isAdvancing else { return }
+                // A display-linked timeline wakes on every frame even at 5 Hz.
+                while !Task.isCancelled {
+                    date = .now
+                    do { try await Task.sleep(for: interval) }
+                    catch { return }
+                }
+            }
     }
 }
-
-private let musicPlaybackTickInterval: TimeInterval = 0.2
 
 struct FavoriteControlButton: View {
     @ObservedObject var musicManager = MusicManager.shared
@@ -665,7 +676,7 @@ struct MusicSliderView: View {
         .onChange(of: currentDate) {
             syncProgress(at: currentDate)
         }
-        .onChange(of: timestampDate) {
+        .onChange(of: timestampDate, initial: true) {
             syncProgress(at: .now)
         }
         .onChange(of: seekPreview) {

@@ -64,9 +64,7 @@ struct MarqueeText: View {
     let delayDuration: Double
     let frameWidth: CGFloat
 
-    @State private var animate = false
-    @State private var textSize: CGSize = .zero
-    @State private var offset: CGFloat = 0
+    @State private var textWidth: CGFloat = 0
 
     init(_ text: String, font: Font = .body, nsFont: NSFont.TextStyle = .body, color: Color = .primary, delayDuration: Double = 3.0, frameWidth: CGFloat) {
         self.text = text
@@ -77,47 +75,82 @@ struct MarqueeText: View {
         self.frameWidth = frameWidth
     }
 
-    private var needsScrolling: Bool {
-        textSize.width > frameWidth
-    }
-
     var body: some View {
-        GeometryReader { _ in
-            ZStack(alignment: .leading) {
-                HStack(spacing: 20) {
-                    Text(text)
-                    Text(text)
-                        .opacity(needsScrolling ? 1 : 0)
-                }
-                .id(text)
-                .font(font)
-                .foregroundColor(color)
-                .fixedSize(horizontal: true, vertical: false)
-                .offset(x: self.animate ? offset : 0)
-                .animation(
-                    self.animate ?
-                        .linear(duration: Double(textSize.width / 30))
-                        .delay(delayDuration)
-                        .repeatForever(autoreverses: false) : .none,
-                    value: self.animate
-                )
-                .modifier(MeasureSizeModifier())
-                .onPreferenceChange(SizePreferenceKey.self) { size in
-                    self.textSize = CGSize(width: size.width / 2, height: NSFont.preferredFont(forTextStyle: nsFont).pointSize)
-                    self.animate = false
-                    self.offset = 0
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.01) {
-                        if needsScrolling {
-                            self.animate = true
-                            self.offset = -(textSize.width + 10)
-                        }
-                    }
+        let scroll = frameWidth > 0 && textWidth > frameWidth
+        Text(text)
+            .font(font)
+            .foregroundColor(color)
+            .fixedSize()
+            .modifier(MeasureSizeModifier())
+            .onPreferenceChange(SizePreferenceKey.self) { textWidth = $0.width }
+            .opacity(scroll ? 0 : 1)
+            .frame(width: frameWidth, height: NSFont.preferredFont(forTextStyle: nsFont).pointSize * 1.3,
+                   alignment: .leading)
+            .overlay {
+                if scroll {
+                    MarqueeStrip(text: text, font: font, color: color, width: textWidth, delay: delayDuration)
+                        .frame(width: 2 * textWidth + MarqueeStrip.gap)
+                        .frame(width: frameWidth, alignment: .leading)
+                        .id(text)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
                 }
             }
-            .frame(width: frameWidth, alignment: .leading)
             .clipped()
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(text)
+    }
+}
+
+// Core Animation moves the two copies without laying out SwiftUI on each frame.
+private struct MarqueeStrip: NSViewRepresentable {
+    let text: String
+    let font: Font
+    let color: Color
+    let width: CGFloat
+    let delay: TimeInterval
+    static let gap: CGFloat = 20
+
+    struct Copies: View {
+        let strip: MarqueeStrip
+
+        var body: some View {
+            HStack(spacing: MarqueeStrip.gap) {
+                Text(strip.text)
+                Text(strip.text)
+            }
+            .font(strip.font)
+            .foregroundColor(strip.color)
+            .fixedSize()
         }
-        .frame(height: textSize.height * 1.3)
+    }
+
+    func makeNSView(context: Context) -> NSHostingView<Copies> {
+        let view = NSHostingView(rootView: Copies(strip: self))
+        view.sizingOptions = []
+        view.wantsLayer = true
+        return view
+    }
+
+    func updateNSView(_ view: NSHostingView<Copies>, context: Context) {
+        let old = view.rootView.strip
+        if old.color != color || old.font != font || old.width != width || old.delay != delay {
+            view.rootView = Copies(strip: self)
+        }
+        guard let layer = view.layer else { return }
+        if old.width == width, old.delay == delay, layer.animation(forKey: "scroll") != nil { return }
+        let travel = width + Self.gap
+        let duration = (width + Self.gap / 2) / 30
+        let animation = CAKeyframeAnimation(keyPath: "transform.translation.x")
+        animation.values = [0, 0, -travel]
+        animation.keyTimes = [0, NSNumber(value: delay / (delay + duration)), 1]
+        animation.duration = delay + duration
+        animation.repeatCount = .infinity
+        layer.add(animation, forKey: "scroll")
+    }
+
+    static func dismantleNSView(_ view: NSHostingView<Copies>, coordinator: ()) {
+        view.layer?.removeAnimation(forKey: "scroll")
     }
 }
 
